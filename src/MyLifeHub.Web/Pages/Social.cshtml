@@ -1,0 +1,113 @@
+@page
+@model MyLifeHub.Web.Pages.SocialModel
+@{ ViewData["Title"] = "Aile ve Sosyal Yaşam"; ViewData["Nav"] = "sosyal"; var s = Model.Selected; }
+<div class="page-head">
+    <div><h1 class="page-title">Aile ve Sosyal Yaşam</h1><p>Önemli günleri, buluşmaları ve yakın çevrenizi takip edin.</p></div>
+    <a class="btn primary" href="#kisi-formu">＋ Kişi ekle</a>
+</div>
+<div class="grid g2e">
+    <div class="card">
+        <div class="row between"><h2 style="margin:0">Önemli günler</h2><span class="tag">Önümüzdeki 30 gün</span></div>
+        <div class="list-sep" style="margin-top:10px">
+        @foreach (var u in Model.Upcoming)
+        {
+            <div class="row">
+                <div class="datebox @(u.Source.Yearly ? "mint" : "")">@u.Date.Day<small>@u.Date.ToString("MMM", Fmt.Tr).ToUpper(Fmt.Tr)</small></div>
+                <div class="grow" style="flex:1"><b>@u.Source.Title</b><div class="muted small">@Fmt.Day(u.Date)@(u.Source.Time is { } t ? " · " + t.ToString("HH.mm") : " · Tüm gün")@(string.IsNullOrEmpty(u.Source.Place) ? "" : " · " + u.Source.Place)</div></div>
+                <a class="btn sm" href="/Social?plan=@u.Source.Id#plan">Boş saat öner</a>
+            </div>
+        }
+        @if (!Model.Upcoming.Any()) { <p class="muted">Önümüzdeki 30 günde önemli tarih yok.</p> }
+        </div>
+    </div>
+    <div class="stack">
+        <div class="photo-card"><h2>Bu hafta ailece</h2><div class="small">@string.Join(" ve ", Model.Upcoming.Where(u => u.Date <= Model.UC.Today.AddDays(7)).Select(u => u.Source.Title).Take(2))</div></div>
+        <div class="card"><div class="row between"><h2 style="margin:0">Yakın çevrem</h2><span class="muted small">@Model.People.Count kişi</span></div>
+            <div class="grid g2e" style="margin-top:12px">
+            @foreach (var p in Model.People) { <a class="person" href="/Social?personId=@p.Id#kisi"><span class="avatar lg @(p.Relation.Contains("Çocu") ? "peach" : p.Relation.Contains("Arkada") ? "blue" : "")">@AppPage.Initials(p.Name)</span><span><b>@p.Name</b><br /><small class="muted">@p.Relation</small></span></a> }
+            </div></div>
+    </div>
+</div>
+
+@if (Model.Planning is { } pl)
+{
+    <div class="card mint" id="plan" style="margin-top:18px">
+        <div class="eyebrow">Buluşma planı</div>
+        <h2>@pl.Source.Title · @Fmt.Date(pl.Date) @Fmt.Day(pl.Date)</h2>
+        <p class="small">Takviminizde bu gün boş olan aralıklar (dolu aralıklar elenmiştir):</p>
+        <div class="row wrap-row">
+            @foreach (var slot in Model.FreeSlots)
+            {
+                <a class="btn" href="@AssistantService.NewEventLink(pl.Source.Title, slot.Start, slot.End, EventCategories.Family, pl.Person?.Id)">@Fmt.Time(slot.Start)–@Fmt.Time(slot.End)</a>
+            }
+            @if (!Model.FreeSlots.Any()) { <span class="muted">Bu gün için boş aralık bulunamadı.</span> }
+        </div>
+        <p class="small muted" style="margin-top:8px">Bir saate tıkladığınızda kişi ve tarih doldurulmuş bir etkinlik taslağı açılır; kaydetmeden önce düzenleyebilirsiniz.</p>
+    </div>
+}
+
+@if (s is not null)
+{
+    <div class="card" id="kisi" style="margin-top:18px">
+        <div class="row between wrap-row"><div class="row"><span class="avatar lg">@AppPage.Initials(s.Name)</span><div><h2 style="margin:0">@s.Name</h2><span class="muted">@s.Relation @(s.Archived ? "· Arşivde" : "")</span></div></div>
+            <form method="post" asp-page-handler="Archive" class="inline-form"><input type="hidden" name="id" value="@s.Id" /><input type="hidden" name="archive" value="@((!s.Archived).ToString().ToLower())" /><button class="btn sm" type="submit">@(s.Archived ? "Arşivden çıkar" : "Arşivle")</button></form></div>
+        <div class="grid g2e" style="margin-top:14px">
+            <div>
+                <form method="post" asp-page-handler="Person"><input type="hidden" name="id" value="@s.Id" />
+                    <label for="pn">Ad</label><input id="pn" type="text" name="name" value="@s.Name" required />
+                    <label for="pr">İlişki türü</label><input id="pr" type="text" name="relation" value="@s.Relation" />
+                    <label for="pt">Özel notlar</label><textarea id="pt" name="notes">@s.PrivateNotes</textarea>
+                    <button class="btn sm primary" style="margin-top:8px" type="submit">Kaydet</button></form>
+                <h3 style="margin-top:20px">Önemli tarihler</h3>
+                @foreach (var d in Model.SelectedDates)
+                {
+                    <div class="item"><span class="datebox blue" style="width:40px">@d.Date.Day<small>@d.Date.ToString("MMM", Fmt.Tr)</small></span><span class="grow"><b>@d.Title</b><small>@(d.Yearly ? "Her yıl" : "Tek seferlik") · @d.RemindDaysBefore gün önce bildirim</small></span>
+                        <form method="post" asp-page-handler="DeleteDate" class="inline-form"><input type="hidden" name="id" value="@d.Id" /><button class="btn sm danger" type="submit">Sil</button></form></div>
+                }
+                <form method="post" asp-page-handler="Date" class="stack" style="margin-top:12px"><input type="hidden" name="personId" value="@s.Id" />
+                    <div class="field-row"><div><label for="dt">Başlık</label><input id="dt" type="text" name="title" placeholder="Doğum günü" required /></div><div><label for="dd">Tarih</label><input id="dd" type="date" name="date" required /></div></div>
+                    <div class="field-row"><div><label for="dr">Bildirim (gün önce)</label><input id="dr" type="number" name="remind" min="0" max="60" value="7" /></div>
+                        <div><label class="check" style="margin-top:28px"><input type="checkbox" name="yearly" value="true" /> Her yıl tekrarla</label></div></div>
+                    <button class="btn sm" type="submit">Önemli gün ekle</button></form>
+            </div>
+            <div>
+                <h3>Mesaj taslağı</h3>
+                <form method="post" asp-page-handler="Draft" class="row"><input type="hidden" name="personId" value="@s.Id" />
+                    <select name="activity" aria-label="Etkinlik"><option>doğum günü</option><option>yıldönümü</option><option>buluşma daveti</option></select><button class="btn sm primary" type="submit">Taslak oluştur</button></form>
+                @if (Model.DraftText is not null)
+                {
+                    <label for="dtxt">Düzenlenebilir taslak @(Model.DraftFromAi ? "(yapay zekâ ile)" : "")</label>
+                    <textarea id="dtxt">@Model.DraftText</textarea>
+                    <p class="small muted">Mesajı siz gönderirsiniz; asistan hiçbir şey göndermez. Yapay zekâya yalnızca ad, ilişki türü ve etkinlik iletilir; özel notlar iletilmez.</p>
+                    @if (Model.DraftNote is not null) { <p class="small" style="color:var(--danger)">@Model.DraftNote Hazır şablon kullanıldı.</p> }
+                }
+                <h3 style="margin-top:20px">Görüşme geçmişi</h3>
+                @foreach (var (n, e) in Model.History)
+                {
+                    <div class="item"><span class="ico mint">☕</span><span class="grow"><b>@n.Note</b><small>@Fmt.DateShort(n.Date)</small></span>
+                        @if (e is not null) { <a class="btn sm" href="/Calendar?open=@e.Id">Bağlı etkinlik</a> }</div>
+                }
+                @if (!Model.History.Any()) { <p class="muted small">Henüz görüşme notu yok.</p> }
+                <form method="post" asp-page-handler="Note" class="stack" style="margin-top:12px"><input type="hidden" name="personId" value="@s.Id" />
+                    <label for="nt">Görüşme notu</label><input id="nt" type="text" name="note" required maxlength="400" />
+                    <div class="field-row"><div><label for="nd">Tarih</label><input id="nd" type="date" name="date" value="@Model.UC.Today.ToString("yyyy-MM-dd")" required /></div>
+                        <div><label for="ne">Bağlı etkinlik</label><select id="ne" name="eventId"><option value="">—</option>@foreach (var ev in await Model.Db.Events.OrderByDescending(x => x.StartUtc).Take(25).ToListAsync()) { <option value="@ev.Id">@ev.Title (@Fmt.DateShort(DateOnly.FromDateTime(Model.UC.ToLocal(ev.StartUtc))))</option> }</select></div></div>
+                    <button class="btn sm" type="submit">Notu kaydet</button></form>
+            </div>
+        </div>
+    </div>
+}
+
+<div class="card" id="kisi-formu" style="margin-top:18px">
+    <h2>Kişi ekle</h2>
+    <form method="post" asp-page-handler="Person" class="row wrap-row" style="align-items:flex-end">
+        <div><label for="an">Ad</label><input id="an" type="text" name="name" required /></div>
+        <div><label for="ar">İlişki türü</label><input id="ar" type="text" name="relation" placeholder="Arkadaşı" /></div>
+        <div style="flex:1"><label for="ao">Özel notlar</label><input id="ao" type="text" name="notes" /></div>
+        <button class="btn primary" type="submit">Ekle</button></form>
+    @if (Model.ArchivedPeople.Any())
+    {
+        <h3 style="margin-top:18px">Arşivlenen kişiler</h3>
+        <div class="row wrap-row">@foreach (var p in Model.ArchivedPeople) { <a class="chip" href="/Social?personId=@p.Id#kisi">@p.Name</a> }</div>
+    }
+</div>

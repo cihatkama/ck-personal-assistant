@@ -1,0 +1,173 @@
+@page
+@model MyLifeHub.Web.Pages.FinanceModel
+@{
+    ViewData["Title"] = "Finans ve Üyelikler"; ViewData["Nav"] = "finans";
+    var tr = Model.Totals.FirstOrDefault(t => t.Currency == "TRY");
+    var maxTrend = Math.Max(1m, Model.Trend.Max(t => t.Net));
+    var active = Model.Subs.Where(s => s.Status == SubscriptionStatus.Active).ToList();
+    var today = Model.UC.Today;
+    var catNet = FinanceCalc.NetByCategory(Model.All, Model.Year, Model.Month);
+    var maxCat = Math.Max(1m, Model.ByCategory.Select(c => c.Value).DefaultIfEmpty(1).Max());
+    var monthName = new DateOnly(Model.Year, Model.Month, 1).ToString("MMMM yyyy", Fmt.Tr);
+}
+<div class="page-head">
+    <div><h1 class="page-title">Finans ve Üyelikler</h1><p>Aylık harcama, abonelikler ve yaklaşan yenilemeler.</p></div>
+    <form method="post" asp-page-handler="Sample"><button class="btn primary" type="submit">Örnek ekstreyi incele</button></form>
+</div>
+
+<div class="grid g2" style="grid-template-columns:1.7fr 1fr">
+    <div class="stack">
+        <div class="card dark">
+            <div class="eyebrow" style="color:#9fe3c6">Aylık net harcama</div>
+            <div class="row between" style="align-items:flex-start">
+                <div><div class="big-num">@(tr is null ? "0 ₺" : Fmt.MoneyShort(tr.Net))</div><div class="small" style="color:#c9d4e3;margin-top:4px">@monthName</div></div>
+                <form method="get" class="row"><label for="per" style="margin:0;color:#c9d4e3">Dönem</label>
+                    <select id="per" name="period" onchange="this.form.submit()" style="width:auto;background:#1c3350;color:#fff;border-color:#2c4561">
+                        @foreach (var p in Model.Periods) { var pd = DateOnly.Parse(p + "-01"); <option value="@p" selected="@(p == $"{Model.Year}-{Model.Month:00}")">@pd.ToString("MMMM", Fmt.Tr)</option> }
+                    </select></form>
+            </div>
+            <div class="bars" role="img" aria-label="Son üç ayın net harcaması">
+                @foreach (var t in Model.Trend) { <div class="bar @(t.Current ? "now" : "")" style="height:@(((double)(t.Net / maxTrend) * 130).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))px" title="@t.Label @Fmt.Money(t.Net)"></div> }
+            </div>
+            <div class="row" style="justify-content:space-around">@foreach (var t in Model.Trend) { <div class="bar-label" style="width:94px">@t.Label.Substring(0, 1).ToUpper(Fmt.Tr)@t.Label.Substring(1)</div> }</div>
+            <div class="grid g2e" style="margin-top:14px">
+                <div class="mini"><span>Düzenli ödemeler</span><b>@Fmt.MoneyShort(active.Where(s => s.Currency == "TRY").Sum(s => s.Amount))</b></div>
+                <div class="mini"><span>Aktif üyelikler</span><b>@active.Count</b></div>
+            </div>
+            @if (Model.Totals.Count > 0)
+            {
+                <table class="t" style="margin-top:14px;color:#dbe5f1"><thead><tr><th style="color:#9db0c8">Para birimi</th><th class="num" style="color:#9db0c8">Harcama</th><th class="num" style="color:#9db0c8">İade</th><th class="num" style="color:#9db0c8">Net</th></tr></thead>
+                    <tbody>@foreach (var t in Model.Totals) { <tr><td style="border-color:#2c4561">@t.Currency</td><td class="num" style="border-color:#2c4561">@Fmt.Money(t.Spending, t.Currency)</td><td class="num" style="border-color:#2c4561">@Fmt.Money(t.Refunds, t.Currency)</td><td class="num" style="border-color:#2c4561"><b>@Fmt.Money(t.Net, t.Currency)</b></td></tr> }</tbody></table>
+            }
+        </div>
+        <div class="card" id="butce">
+            <div class="row between"><h2 style="margin:0">Harcama dağılımı</h2><span class="muted small">@(new DateOnly(Model.Year, Model.Month, 1).ToString("MMMM", Fmt.Tr))</span></div>
+            <div style="margin-top:14px">
+            @foreach (var c in Model.ByCategory)
+            {
+                var b = Model.Budgets.FirstOrDefault(x => x.Category == c.Key);
+                var over = b is null ? null : FinanceCalc.Overrun(b.MonthlyLimit, c.Value);
+                <div class="cat-row"><span>@c.Key</span><span>@Fmt.MoneyShort(c.Value)</span></div>
+                <div class="meter @(over is not null ? "over" : "")"><i style="width:@(((double)(c.Value / maxCat) * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></i></div>
+                @if (b is not null)
+                {
+                    <p class="small" style="margin:-6px 0 10px;color:@(over is not null ? "var(--danger)" : "var(--muted)")" role="@(over is not null ? "alert" : null)">
+                        Bütçe: @Fmt.MoneyShort(b.MonthlyLimit) @(over is { } o ? $"· {Fmt.MoneyShort(o)} aşıldı (net {c.Key} harcaması {Fmt.MoneyShort(c.Value)})" : "· limit içinde")</p>
+                }
+            }
+            </div>
+            <form method="post" asp-page-handler="Budget" class="row wrap-row" style="margin-top:6px">
+                <select name="category" aria-label="Kategori" style="width:auto">@foreach (var c in Categorizer.Categories) { <option>@c</option> }</select>
+                <input type="number" name="limit" step="0.01" min="0" placeholder="Aylık limit ₺ (0 = kaldır)" style="width:210px" aria-label="Aylık limit" />
+                <button class="btn sm" type="submit">Bütçe belirle</button>
+            </form>
+        </div>
+    </div>
+    <div class="stack" id="yenilemeler">
+        <div class="card">
+            <h2>Yaklaşan yenilemeler</h2>
+            @foreach (var s in active.Where(s => s.RenewalDate >= today).OrderBy(s => s.RenewalDate).Take(4))
+            {
+                <div class="item" style="border:0;padding-left:0;padding-right:0"><span class="ico mint">◷</span><span class="grow"><b>@s.Name</b><small>@s.RenewalDate!.Value.Day @s.RenewalDate.Value.ToString("MMMM", Fmt.Tr)</small></span><b>@Fmt.MoneyShort(s.Amount, s.Currency)</b></div>
+            }
+            @if (!active.Any(s => s.RenewalDate >= today)) { <p class="muted">Yaklaşan yenileme yok.</p> }
+        </div>
+        <div id="tekrar">
+        @foreach (var s in Model.Subs.Where(s => s.Status == SubscriptionStatus.Suggested))
+        {
+            <div class="card mint" style="margin-bottom:14px">
+                <div class="eyebrow">Tekrarlayan ödeme</div>
+                <h3 style="margin:6px 0">@s.Name · @Fmt.MoneyShort(s.Amount, s.Currency)</h3>
+                <p class="small">Son üç ekstre döneminde aynı sağlayıcıdan ödeme görüldü.@(s.AmountAnomaly ? " Tutarda değişiklik (anomali) var." : "")</p>
+                <a class="btn sm" href="/Finance?tx=true&provider=@Uri.EscapeDataString(s.ProviderKey)&period=@Model.Year-@Model.Month.ToString("00")#islemler">İşlemleri gör</a>
+                <form method="post" asp-page-handler="Approve" class="stack" style="margin-top:10px">
+                    <input type="hidden" name="id" value="@s.Id" />
+                    <div class="field-row"><div><label for="r@(s.Id)">Yenileme tarihi</label><input id="r@(s.Id)" type="date" name="renewal" value="@s.RenewalDate?.ToString("yyyy-MM-dd")" required /></div>
+                        <div><label for="d@(s.Id)">Kaç gün önce uyar</label><input id="d@(s.Id)" type="number" name="remind" min="0" max="30" value="3" /></div></div>
+                    <div class="row"><button class="btn sm primary" type="submit">Üyelik olarak onayla</button>
+                    <button class="btn sm" type="submit" asp-page-handler="Reject" formnovalidate>Reddet</button></div>
+                </form>
+            </div>
+        }
+        </div>
+    </div>
+</div>
+
+@if (Model.Pending is { } pe)
+{
+    <div class="card" id="aktar" style="margin-top:18px">
+        <h2>İçe aktarma önizlemesi</h2>
+        <p class="muted small">@pe.FileName · Şablon: @pe.Template · @pe.Preview.Valid.Count geçerli satır, @pe.Preview.Errors.Count hatalı satır</p>
+        @if (pe.AlreadyImported) { <div class="alert warn">Bu dosya bu hesaba daha önce aktarılmış. Onaylarsanız yeni işlem oluşturulmaz.</div> }
+        @if (pe.Preview.Errors.Count > 0)
+        {
+            <table class="t"><thead><tr><th>Satır</th><th>Neden</th></tr></thead><tbody>
+            @foreach (var er in pe.Preview.Errors) { <tr class="err"><td>@er.LineNumber</td><td>@er.Reason</td></tr> }</tbody></table><div class="sp"></div>
+        }
+        <table class="t"><thead><tr><th>Satır</th><th>Tarih</th><th>Açıklama</th><th>Önerilen kategori</th><th class="num">Tutar</th></tr></thead><tbody>
+        @foreach (var t in pe.Preview.Valid.Take(60)) { <tr><td>@t.LineNumber</td><td>@Fmt.DateShort(t.Date)</td><td>@t.Description</td><td><span class="tag gray">@Categorizer.Suggest(t.Description)</span></td><td class="num">@Fmt.Money(t.Amount, t.Currency)</td></tr> }
+        </tbody></table>
+        @if (pe.Preview.Valid.Count > 60) { <p class="muted small">… ve @(pe.Preview.Valid.Count - 60) satır daha.</p> }
+        <form method="post" asp-page-handler="Confirm" class="row" style="margin-top:14px"><input type="hidden" name="token" value="@pe.Token" />
+            <button class="btn primary" type="submit" disabled="@(pe.Preview.Valid.Count == 0)">Yalnızca geçerli @pe.Preview.Valid.Count satırı aktar</button><a class="btn" href="/Finance">Vazgeç</a></form>
+    </div>
+}
+else
+{
+    <div class="card" id="aktar" style="margin-top:18px">
+        <h2>Ekstre yükle</h2>
+        <p class="muted small">CSV, Excel (.xlsx) veya desteklenen şablonlu metin katmanlı PDF. Aktarımdan önce önizleme görürsünüz. En çok 20 MB.</p>
+        <form method="post" asp-page-handler="Upload" enctype="multipart/form-data" class="row wrap-row">
+            <input type="file" name="file" accept=".csv,.xlsx,.pdf" required aria-label="Ekstre dosyası" style="width:auto" /><button class="btn primary" type="submit">Önizle</button></form>
+    </div>
+}
+
+<div class="card" id="uyelikler" style="margin-top:18px">
+    <h2>Üyelikler</h2>
+    <table class="t"><thead><tr><th>Ad</th><th class="num">Tutar</th><th>Yenileme</th><th>Uyarı</th><th>Durum</th><th></th></tr></thead><tbody>
+    @foreach (var s in Model.Subs.Where(s => s.Status != SubscriptionStatus.Suggested))
+    {
+        <tr id="sub@(s.Id)" style="@(Model.Sub == s.Id ? "background:#fff7dd" : "")">
+            <td><b>@s.Name</b>@(s.AmountAnomaly ? " " : "")@if (s.AmountAnomaly) { <span class="tag warn">Anomali</span> }</td><td class="num">@Fmt.Money(s.Amount, s.Currency)</td>
+            <td>@(s.RenewalDate is { } r ? Fmt.DateShort(r) : "—")</td><td>@s.RemindDaysBefore gün önce</td>
+            <td><span class="tag @(s.Status == SubscriptionStatus.Active ? "mint" : "gray")">@(s.Status switch { SubscriptionStatus.Active => "Aktif", SubscriptionStatus.Cancelled => "İptal", _ => "Bitti" })</span></td>
+            <td class="row">
+                <details><summary class="btn sm">Düzenle</summary>
+                    <form method="post" asp-page-handler="SubSave" class="stack" style="position:absolute;background:#fff;padding:14px;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);z-index:5;width:300px">
+                        <input type="hidden" name="id" value="@s.Id" /><input type="hidden" name="currency" value="@s.Currency" />
+                        <label>Ad<input type="text" name="name" value="@s.Name" required /></label>
+                        <label>Tutar<input type="number" step="0.01" min="0" name="amount" value="@s.Amount.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" required /></label>
+                        <label>Yenileme tarihi<input type="date" name="renewal" value="@s.RenewalDate?.ToString("yyyy-MM-dd")" /></label>
+                        <label>Kaç gün önce uyar<input type="number" name="remind" min="0" max="30" value="@s.RemindDaysBefore" /></label>
+                        <label>Durum<select name="status"><option value="Active" selected="@(s.Status == SubscriptionStatus.Active)">Aktif</option><option value="Cancelled" selected="@(s.Status == SubscriptionStatus.Cancelled)">İptal</option><option value="Ended" selected="@(s.Status == SubscriptionStatus.Ended)">Bitti</option></select></label>
+                        <button class="btn sm primary" type="submit">Kaydet</button></form></details>
+                @if (s.Status == SubscriptionStatus.Active)
+                { <form method="post" asp-page-handler="SubStatus" class="inline-form"><input type="hidden" name="id" value="@s.Id" /><input type="hidden" name="status" value="Cancelled" /><button class="btn sm danger" type="submit">İptal et</button></form> }
+            </td></tr>
+    }
+    </tbody></table>
+    <h3 style="margin-top:18px">Yeni üyelik ekle</h3>
+    <form method="post" asp-page-handler="SubSave" class="row wrap-row" style="align-items:flex-end">
+        <input type="hidden" name="currency" value="TRY" /><input type="hidden" name="status" value="Active" />
+        <div><label for="nn">Ad</label><input id="nn" type="text" name="name" required style="width:200px" /></div>
+        <div><label for="na">Tutar (₺)</label><input id="na" type="number" step="0.01" min="0" name="amount" required style="width:120px" /></div>
+        <div><label for="nr">Yenileme tarihi</label><input id="nr" type="date" name="renewal" /></div>
+        <div><label for="nd">Uyarı (gün önce)</label><input id="nd" type="number" name="remind" min="0" max="30" value="3" style="width:90px" /></div>
+        <button class="btn primary" type="submit">Ekle</button></form>
+</div>
+
+<div class="card" id="islemler" style="margin-top:18px">
+    <h2>İşlemler · @monthName</h2>
+    @if (Model.Provider is not null) { <p class="small"><a href="/Finance?period=@Model.Year-@Model.Month.ToString("00")#islemler">Süzgeci kaldır</a></p> }
+    <table class="t"><thead><tr><th>Tarih</th><th>Açıklama</th><th>Kategori</th><th class="num">Tutar</th></tr></thead><tbody>
+    @foreach (var t in Model.MonthTx)
+    {
+        <tr><td>@Fmt.DateShort(t.Date)</td><td>@t.Description @(t.Amount < 0 ? Html.Raw("<span class=\"tag blue\">İade</span>") : null)</td>
+            <td><form method="post" asp-page-handler="Category" class="inline-form"><input type="hidden" name="id" value="@t.Id" />
+                <select name="category" onchange="this.form.submit()" aria-label="Kategori" style="width:auto;padding:4px 8px">@foreach (var c in Categorizer.Categories.Concat(new[] { t.Category }).Distinct()) { <option selected="@(c == t.Category)">@c</option> }</select><noscript><button>Kaydet</button></noscript></form></td>
+            <td class="num">@Fmt.Money(t.Amount, t.Currency)</td></tr>
+    }
+    </tbody></table>
+    @if (!Model.MonthTx.Any()) { <p class="muted">Bu dönemde işlem yok.</p> }
+</div>
+<p class="footnote">Tutarlar para birimi bazında ayrı hesaplanır; farklı para birimleri birbiriyle toplanmaz.</p>

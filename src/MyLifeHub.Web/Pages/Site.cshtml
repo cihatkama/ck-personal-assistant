@@ -1,0 +1,108 @@
+@page
+@model MyLifeHub.Web.Pages.SiteModel
+@{
+    ViewData["Title"] = "Site Stüdyosu"; ViewData["Nav"] = "site";
+    var p = Model.Profile; var d = Model.VersionPreview ?? Model.Draft; var live = Model.State.LiveVersionId is not null;
+    var liveVer = Model.Versions.FirstOrDefault(v => v.Id == Model.State.LiveVersionId);
+}
+<div class="page-head">
+    <div><h1 class="page-title">Site Stüdyosu</h1><p>Profesyonel profilinizi önizleyin ve yayımlanacak çalışmaları seçin.</p></div>
+    @if (live) { <a class="btn" href="/p/@Model.State.Slug" target="_blank" rel="noopener">Ziyaretçi görünümü ↗</a> }
+    else { <span class="tag gray" title="Taslak ziyaretçiye kapalıdır">Yayında değil · ziyaretçi göremez</span> }
+</div>
+
+<div class="grid g2" style="grid-template-columns:1.6fr 1fr">
+    <div class="stack">
+        @if (Model.PreviewVersion is { } pv) { <div class="alert warn">Önizlenen: <b>Sürüm @pv.Number</b> (@Model.UC.ToLocal(pv.PublishedUtc).ToString("dd.MM.yyyy HH:mm")) · <a href="/Site#yayin">Taslağa dön</a></div> }
+        <div class="card profile-preview" aria-label="Profil önizlemesi">
+            <div class="pp-top"><div class="txt"><span class="eyebrow">Profesyonel profil</span><h2>@(d.FullName == "" ? "Ad soyad" : d.FullName)</h2><div class="muted">@d.Title</div></div><div class="pic" aria-hidden="true">@AppPage.Initials(d.FullName)</div></div>
+            <div class="pp-body">
+                <p>@d.Bio</p>
+                @foreach (var w in d.Works) { <div class="work-card"><span class="thumb"></span><div><b>@w.Title</b><div class="muted small">Seçili çalışma · @w.Date</div></div></div> }
+                @if (Model.VersionPreview is null) { @foreach (var s in Model.Suggestions) { <div class="work-card"><span class="thumb"></span><div style="flex:1"><b>@s.Title</b><div class="muted small">Seçili çalışma · @s.Text.Substring(0, Math.Min(60, s.Text.Length))…</div></div><span class="tag">Taslak</span></div> } }
+                @if (d.Experience.Count > 0) { <h3 style="margin-top:16px">Deneyim</h3><ul>@foreach (var x in d.Experience) { <li>@x</li> }</ul> }
+                @if (d.Education.Count > 0) { <h3>Eğitim</h3><ul>@foreach (var x in d.Education) { <li>@x</li> }</ul> }
+                @if (d.Skills.Count > 0) { <div class="chips">@foreach (var x in d.Skills) { <span class="tag blue">@x</span> } </div> }
+                @if (d.ContactOpen) { <p class="small muted" style="margin-top:12px">İletişim bölümü açık: @d.Email @(d.Phone != "" ? "· " + d.Phone : "") @(d.Address != "" ? "· " + d.Address : "")</p> }
+            </div>
+        </div>
+        <p class="footnote" style="margin:0">Bu önizleme taslağı gösterir; ziyaretçiler yalnızca onayladığınız yayımlanmış sürümü görür.</p>
+
+        <div class="card" id="yayin">
+            <h2>Yayın</h2>
+            @if (live) { <p><span class="tag mint">Yayında</span> Sürüm @liveVer?.Number · <a href="/p/@Model.State.Slug" target="_blank">/p/@Model.State.Slug</a> · <a href="/p/@Model.State.Slug/cv">Yayıma özel CV</a></p> }
+            else { <p><span class="tag gray">Yayında değil</span> Taslak ziyaretçiye kapalıdır.</p> }
+            @if (Model.PreviewVersion is { } pv2)
+            {
+                <form method="post" asp-page-handler="Republish" class="stack"><input type="hidden" name="versionId" value="@pv2.Id" />
+                    <label class="check"><input type="checkbox" name="confirm" value="true" required /> Önizlediğim Sürüm @pv2.Number’ı yeniden yayımlamayı onaylıyorum</label>
+                    <button class="btn primary" type="submit">Bu sürümü yeniden yayımla</button></form>
+            }
+            else
+            {
+                <form method="post" asp-page-handler="Publish" class="stack"><input type="hidden" name="key" value="@Model.PublishKey" />
+                    <label class="check"><input type="checkbox" name="confirm" value="true" required /> Yukarıdaki önizlemeyi inceledim; bu sürümün herkese açık sitede yayımlanmasını onaylıyorum</label>
+                    <button class="btn primary" type="submit">Onayla ve yayımla</button></form>
+            }
+            @if (live) { <form method="post" asp-page-handler="Unpublish" style="margin-top:10px" onsubmit="return confirm('Site yayından kaldırılsın mı?')"><button class="btn danger" type="submit">Yayından kaldır</button></form> }
+            @if (Model.Versions.Any())
+            {
+                <h3 style="margin-top:18px">Yayın geçmişi</h3>
+                @foreach (var v in Model.Versions) { <div class="item"><span class="ico mint">@v.Number</span><span class="grow"><b>Sürüm @v.Number @(v.Id == Model.State.LiveVersionId ? "· yayında" : "")</b><small>@Model.UC.ToLocal(v.PublishedUtc).ToString("dd.MM.yyyy HH:mm")</small></span><a class="btn sm" href="/Site?v=@v.Id#yayin">Önizle</a></div> }
+            }
+        </div>
+
+        <div class="card" id="calismalar">
+            <h2>Seçili çalışmalar</h2>
+            @foreach (var w in Model.Works)
+            {
+                <details class="item" style="display:block"><summary><b>@w.Title</b> @(w.Selected ? Html.Raw("<span class=\"tag mint\">Seçili</span>") : Html.Raw("<span class=\"tag gray\">Seçili değil</span>"))</summary>
+                    <form method="post" asp-page-handler="Work" class="stack" style="margin-top:10px"><input type="hidden" name="id" value="@w.Id" />
+                        <label>Başlık<input type="text" name="title" value="@w.Title" required /></label><label>Metin<textarea name="summary">@w.Summary</textarea></label>
+                        <div class="field-row"><label>Tarih<input type="text" name="date" value="@w.Date" /></label><label>Bağlantı<input type="url" name="link" value="@w.Link" /></label></div>
+                        <label class="check"><input type="checkbox" name="selected" value="true" checked="@w.Selected" /> Sitede göster</label>
+                        <div class="row"><button class="btn sm primary" type="submit">Kaydet</button></div></form>
+                    <form method="post" asp-page-handler="DeleteWork" style="margin-top:6px"><input type="hidden" name="id" value="@w.Id" /><button class="btn sm danger" type="submit">Sil</button></form></details>
+            }
+            @if (!Model.Works.Any()) { <p class="muted">Henüz çalışma yok.</p> }
+            <h3 style="margin-top:16px">Çalışma ekle</h3>
+            <form method="post" asp-page-handler="Work" class="stack"><label>Başlık<input type="text" name="title" required /></label><label>Metin<textarea name="summary"></textarea></label>
+                <div class="field-row"><label>Tarih<input type="text" name="date" placeholder="Kasım 2026" /></label><label>Bağlantı<input type="url" name="link" /></label></div>
+                <label class="check"><input type="checkbox" name="selected" value="true" checked /> Sitede göster</label><button class="btn sm primary" type="submit">Ekle</button></form>
+        </div>
+    </div>
+
+    <div class="stack">
+        <div class="card">
+            <div class="row between"><h2 style="margin:0">Profil bilgileri</h2>
+                <form method="post" asp-page-handler="SampleCv" class="inline-form"><button class="btn sm" type="submit">Örnek CV’yi kullan</button></form></div>
+            @if (Model.Cv is { } cv) { <p class="small muted" style="margin:8px 0 0">Kaynak belge: <a href="/files/cv/@cv.Id">@cv.FileName</a></p> }
+            <form method="post" asp-page-handler="UploadCv" enctype="multipart/form-data" style="margin:10px 0">
+                <label for="cvf">CV yükle (metin katmanlı PDF veya DOCX)</label><input id="cvf" type="file" name="file" accept=".pdf,.docx" required /><button class="btn sm" style="margin-top:6px" type="submit">CV’den doldur</button></form>
+            <form method="post" asp-page-handler="SaveProfile">
+                <label for="fn">Ad soyad</label><input id="fn" type="text" name="fullName" value="@p.FullName" required />
+                <label for="ti">Mesleki unvan</label><input id="ti" type="text" name="title" value="@p.Title" />
+                <label for="bi">Biyografi</label><textarea id="bi" name="bio">@p.Bio</textarea>
+                <label for="ed">Eğitim (her satıra bir kayıt)</label><textarea id="ed" name="education">@p.Education</textarea>
+                <label for="ex">Deneyim (her satıra bir kayıt)</label><textarea id="ex" name="experience">@p.Experience</textarea>
+                <label for="sk">Yetkinlikler (virgülle)</label><input id="sk" type="text" name="skills" value="@p.Skills" />
+                <label for="em">E-posta</label><input id="em" type="email" name="email" value="@p.Email" />
+                <div class="field-row"><div><label for="ph">Telefon (özel)</label><input id="ph" type="text" name="phone" value="@p.Phone" /></div><div><label for="ad">Ev adresi (özel)</label><input id="ad" type="text" name="homeAddress" value="@p.HomeAddress" /></div></div>
+                <label class="check"><input type="checkbox" name="contactOpen" value="true" checked="@p.ContactSectionOpen" /> İletişim bölümünü ziyaretçilere aç</label>
+                <label class="check"><input type="checkbox" name="publishPrivate" value="true" checked="@p.PublishPhoneAndAddress" /> Telefon ve ev adresini de yayımla (varsayılan: yayımlanmaz)</label>
+                <button class="btn" type="submit">Taslağı kaydet</button></form>
+        </div>
+        <div id="oneri">
+        @foreach (var s in Model.Suggestions)
+        {
+            <div class="card mint" style="margin-bottom:14px"><div class="eyebrow">Yayın önerisi</div><h3 style="margin:6px 0">@s.Title</h3>
+                <p class="small muted">Kaynak kayıt: Kişisel Bilgi Merkezi · @s.SourceTitle</p>
+                <form method="post" asp-page-handler="Apply" class="stack"><input type="hidden" name="id" value="@s.Id" />
+                    <label>Önerilen başlık<input type="text" name="title" value="@s.Title" required /></label>
+                    <label>Önerilen metin<textarea name="text">@s.Text</textarea></label>
+                    <label>Etkinlik bağlantısı<input type="url" name="link" value="@s.Link" /></label>
+                    <div class="row"><button class="btn primary" type="submit">Yayın taslağına ekle</button><button class="btn" type="submit" asp-page-handler="Dismiss" formnovalidate>Kapat</button></div></form></div>
+        }
+        </div>
+    </div>
+</div>

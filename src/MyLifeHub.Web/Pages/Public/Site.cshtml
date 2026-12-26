@@ -1,0 +1,29 @@
+@page "/p/{slug}"
+@model MyLifeHub.Web.Pages.Public.SiteModel
+@{ Layout = "_Bare"; var p = Model.View.Profile; ViewData["Title"] = $"{p.FullName} · {p.Title}"; ViewData["BodyClass"] = "public"; }
+<header class="visitor-hero"><div class="in">
+    <span class="eyebrow">Profesyonel profil</span><h1>@p.FullName</h1><div class="muted" style="font-size:1.2rem">@p.Title</div>
+    <p style="max-width:640px;margin-top:16px">@p.Bio</p>
+    <a class="btn primary" href="/p/@Model.Slug/cv">Özgeçmişi indir (DOCX)</a>
+</div></header>
+@if (p.Experience.Count > 0) { <section class="visitor-sec"><h2>Deneyim</h2><div class="stack" style="margin-top:12px">@foreach (var x in p.Experience) { <div class="item">@x</div> }</div></section> }
+@if (p.Works.Count > 0) {
+    <section class="visitor-sec"><h2>Seçili çalışmalar</h2><div class="stack" style="margin-top:12px">
+        @foreach (var w in p.Works) { <div class="card"><h3>@w.Title</h3><div class="muted small">@w.Date</div><p>@w.Summary</p>@if (!string.IsNullOrEmpty(w.Link) && Uri.IsWellFormedUriString(w.Link, UriKind.Absolute) && (w.Link.StartsWith("https://") || w.Link.StartsWith("http://"))) { <a href="@w.Link" rel="noopener noreferrer" target="_blank">Etkinlik bağlantısı</a> }</div> }
+    </div></section> }
+@if (p.Education.Count > 0) { <section class="visitor-sec"><h2>Eğitim</h2><ul>@foreach (var x in p.Education) { <li>@x</li> }</ul></section> }
+@if (p.Skills.Count > 0) { <section class="visitor-sec"><h2>Yetkinlikler</h2><div class="chips" style="margin-top:10px">@foreach (var x in p.Skills) { <span class="tag blue">@x</span> }</div></section> }
+@if (p.ContactOpen) { <section class="visitor-sec"><h2>İletişim</h2><p>@if (p.Email != "") { <a href="mailto:@p.Email">@p.Email</a> } @(p.Phone != "" ? " · " + p.Phone : "") @(p.Address != "" ? " · " + p.Address : "")</p></section> }
+@if (Model.AiAvailable)
+{
+    <section class="visitor-sec" style="padding-bottom:56px"><h2>Asistana soru sorun</h2><p class="muted small">Yanıtlar yalnızca bu sayfada yayımlanan bilgilere dayanır.</p>
+        <form id="vq" class="ask-box">@Html.AntiForgeryToken()<input type="text" id="vqi" maxlength="500" placeholder="Örn. Hangi alanlarda deneyimi var?" aria-label="Soru" /><button class="btn primary" type="submit">Sor</button></form>
+        <div id="vqo" aria-live="polite"></div></section>
+    <script>
+    document.getElementById('vq').addEventListener('submit', async e => { e.preventDefault(); const o = document.getElementById('vqo'); const q = document.getElementById('vqi').value.trim(); if (!q) return;
+      o.textContent = 'Yanıt hazırlanıyor…'; try { const t = e.target.querySelector('input[name=__RequestVerificationToken]').value;
+      const r = await fetch('/p/@Model.Slug/ask', { method: 'POST', headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': t }, body: JSON.stringify({ question: q }) });
+      const j = await r.json(); o.innerHTML = ''; const b = document.createElement('div'); b.className = 'bubble'; b.textContent = j.text || j.error || 'Yanıt alınamadı.'; o.appendChild(b); } catch { o.textContent = 'Şu an yanıt verilemiyor.'; } });
+    </script>
+}
+else { <section class="visitor-sec" style="padding-bottom:56px"><p class="muted small">Yapay zekâ asistanı şu an kullanılamıyor.</p></section> }

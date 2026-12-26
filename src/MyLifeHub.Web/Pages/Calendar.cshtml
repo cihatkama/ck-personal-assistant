@@ -1,0 +1,161 @@
+@page
+@model MyLifeHub.Web.Pages.CalendarModel
+@{
+    ViewData["Title"] = "Takvim ve Aktiviteler"; ViewData["Nav"] = "takvim";
+    var ws = Model.WeekStart; var we = ws.AddDays(6);
+    const int H0 = 8, H1 = 21; const double PX = 54;
+    string Q(DateOnly d, string? view = null) => $"/Calendar?start={d:yyyy-MM-dd}&cat={Uri.EscapeDataString(Model.Cat)}&view={view ?? Model.View}";
+    var weekLabel = ws.Month == we.Month ? $"{ws.Day}–{we.Day} {we.ToString("MMMM yyyy", Fmt.Tr)}" : $"{ws.Day} {ws.ToString("MMMM", Fmt.Tr)} – {we.Day} {we.ToString("MMMM yyyy", Fmt.Tr)}";
+    var f = Model.Form;
+}
+<div class="page-head">
+    <div><h1 class="page-title">Takvim ve Aktiviteler</h1><p>İş, aile ve kişisel planlar aynı haftada.</p></div>
+    <a class="btn primary" href="/Calendar?new=1">＋ Etkinlik ekle</a>
+</div>
+
+@if (Model.ShowForm)
+{
+    <div class="card" style="margin-bottom:18px" id="form">
+        <h2>@(f.Id is null ? "Yeni etkinlik" : "Etkinliği düzenle")</h2>
+        @if (ViewData["FormError"] is string fe) { <div class="alert err" role="alert">@fe</div> }
+        @if (Model.Conflict is { Conflicts.Count: > 0 } c)
+        {
+            <div class="alert warn" role="alert">
+                <b>Çakışma:</b> @string.Join(", ", c.Conflicts.Select(x => $"{x.Title} ({Fmt.Time(Model.UC.ToLocal(x.StartUtc))}–{Fmt.Time(Model.UC.ToLocal(x.EndUtc))})")) ile çakışıyor.
+                @if (c.Alternative is { } alt)
+                {
+                    <span> Önerilen alternatif: <b>@Fmt.Time(alt.Start)–@Fmt.Time(alt.End)</b> (@Fmt.DateShort(DateOnly.FromDateTime(alt.Start)))</span>
+                    <form method="post" asp-page-handler="Save" class="inline-form">
+                        <input type="hidden" name="Form.Id" value="@f.Id" /><input type="hidden" name="Form.Title" value="@f.Title" /><input type="hidden" name="Form.Category" value="@f.Category" />
+                        <input type="hidden" name="Form.Place" value="@f.Place" /><input type="hidden" name="Form.Notes" value="@f.Notes" /><input type="hidden" name="Form.ReminderMinutes" value="@f.ReminderMinutes" /><input type="hidden" name="Form.PersonId" value="@f.PersonId" />
+                        <input type="hidden" name="Form.Start" value="@alt.Start.ToString("yyyy-MM-ddTHH:mm")" /><input type="hidden" name="Form.End" value="@alt.End.ToString("yyyy-MM-ddTHH:mm")" />
+                        <button class="btn sm mint" type="submit">Önerilen saati kullan</button>
+                    </form>
+                }
+            </div>
+        }
+        <form method="post" asp-page-handler="Save">
+            <input type="hidden" name="Form.Id" value="@f.Id" />
+            <label for="t">Başlık</label><input id="t" type="text" name="Form.Title" value="@f.Title" required maxlength="120" />
+            <div class="field-row">
+                <div><label for="s">Başlangıç</label><input id="s" type="datetime-local" name="Form.Start" value="@f.Start?.ToString("yyyy-MM-ddTHH:mm")" required /></div>
+                <div><label for="e">Bitiş</label><input id="e" type="datetime-local" name="Form.End" value="@f.End?.ToString("yyyy-MM-ddTHH:mm")" required /></div>
+            </div>
+            <div class="field-row">
+                <div><label for="c">Kategori</label><select id="c" name="Form.Category">@foreach (var cat in EventCategories.All) { <option value="@cat" selected="@(cat == f.Category)">@cat</option> }</select></div>
+                <div><label for="p">Yer</label><input id="p" type="text" name="Form.Place" value="@f.Place" maxlength="120" /></div>
+            </div>
+            <div class="field-row">
+                <div><label for="r">Hatırlatma</label>
+                    <select id="r" name="Form.ReminderMinutes"><option value="">Yok</option>
+                        @foreach (var m in new[] { 10, 30, 60, 1440 }) { <option value="@m" selected="@(f.ReminderMinutes == m)">@(m == 1440 ? "1 gün önce" : m == 60 ? "1 saat önce" : $"{m} dakika önce")</option> }</select></div>
+                <div><label for="pp">Kişi</label><select id="pp" name="Form.PersonId"><option value="">—</option>@foreach (var p in Model.People) { <option value="@p.Id" selected="@(f.PersonId == p.Id)">@p.Name</option> }</select></div>
+            </div>
+            <label for="n">Not</label><textarea id="n" name="Form.Notes" maxlength="2000">@f.Notes</textarea>
+            @if (Model.Conflict is { Conflicts.Count: > 0 }) { <label class="check"><input type="checkbox" name="Form.ConfirmConflict" value="true" /> Çakışmaya rağmen kaydet</label> }
+            <div class="row" style="margin-top:14px"><button class="btn primary" type="submit">Kaydet</button><a class="btn" href="/Calendar">Vazgeç</a></div>
+        </form>
+    </div>
+}
+
+<div class="grid g2" style="grid-template-columns: 2.4fr 1fr">
+    <div class="card">
+        <div class="row between wrap-row">
+            <h2 style="margin:0">@weekLabel</h2>
+            <div class="row"><a class="btn sm" href="@Q(ws.AddDays(-7))">Önceki</a><a class="btn sm" href="@Q(Model.UC.Today)">Bu hafta</a><a class="btn sm" href="@Q(ws.AddDays(7))">Sonraki</a></div>
+        </div>
+        <div class="row between wrap-row" style="margin:12px 0">
+            <div class="chips" role="group" aria-label="Kategori filtresi">
+                <a class="chip @(Model.Cat == "" ? "on" : "")" href="/Calendar?start=@ws.ToString("yyyy-MM-dd")&view=@Model.View">Tümü</a>
+                @foreach (var cat in EventCategories.All) { <a class="chip @(Model.Cat == cat ? "on" : "")" href="/Calendar?start=@ws.ToString("yyyy-MM-dd")&cat=@Uri.EscapeDataString(cat)&view=@Model.View">@cat</a> }
+            </div>
+            <div class="chips"><a class="chip @(Model.View == "week" ? "on" : "")" href="@Q(ws, "week")">Hafta</a><a class="chip @(Model.View == "list" ? "on" : "")" href="@Q(ws, "list")">Liste</a></div>
+        </div>
+
+        @if (Model.View == "list")
+        {
+            @foreach (var g in Model.Events.GroupBy(e => DateOnly.FromDateTime(Model.UC.ToLocal(e.StartUtc))))
+            {
+                <h3 style="margin:14px 0 6px">@Fmt.Date(g.Key) · @Fmt.Day(g.Key)</h3>
+                @foreach (var e in g)
+                {
+                    <a class="item" href="/Calendar?open=@e.Id&start=@ws.ToString("yyyy-MM-dd")&view=list"><span class="tag @(e.Category == "İş" ? "blue" : e.Category == "Aile" ? "" : "mint")">@e.Category</span>
+                        <span class="grow"><b>@e.Title</b><small>@Fmt.Time(Model.UC.ToLocal(e.StartUtc))–@Fmt.Time(Model.UC.ToLocal(e.EndUtc)) @(string.IsNullOrEmpty(e.Place) ? "" : "· " + e.Place)</small></span></a>
+                }
+            }
+            @if (!Model.Events.Any()) { <p class="muted">Bu haftada etkinlik yok.</p> }
+        }
+        else
+        {
+            <div class="cal" role="grid" aria-label="Haftalık takvim">
+                <div class="cal-head"><div></div>@for (var i = 0; i < 7; i++) { var d = ws.AddDays(i); <div>@d.ToString("ddd", Fmt.Tr) @d.Day</div> }</div>
+                <div class="cal-body">
+                    <div class="cal-times">@for (var h = H0; h < H1; h++) { <div>@(h.ToString("00")).00</div> }</div>
+                    @for (var i = 0; i < 7; i++)
+                    {
+                        var d = ws.AddDays(i);
+                        <div class="cal-col @(i >= 5 ? "weekend" : "")" style="height:@((H1 - H0) * PX)px">
+                            @for (var h = H0; h < H1; h++) { <div class="slot"></div> }
+                            @foreach (var e in Model.Events)
+                            {
+                                var ls = Model.UC.ToLocal(e.StartUtc); var le = Model.UC.ToLocal(e.EndUtc);
+                                if (DateOnly.FromDateTime(ls) != d) { continue; }
+                                var top = Math.Max(0, (ls.TimeOfDay.TotalMinutes - H0 * 60) * PX / 60);
+                                var hgt = Math.Max(24, Math.Min((H1 - H0) * PX - top, (le - ls).TotalMinutes * PX / 60 - 2));
+                                <a class="ev @CalendarModel.CssCat(e.Category) @(e.Completed ? "done" : "")" style="top:@top.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)px;height:@hgt.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)px"
+                                   href="/Calendar?open=@e.Id&start=@ws.ToString("yyyy-MM-dd")&cat=@Uri.EscapeDataString(Model.Cat)" title="@e.Title"><b>@Fmt.Time(ls)</b>@e.Title</a>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="stack">
+        <div class="card mint">
+            <div class="row between"><h2 style="margin:0">Planlama asistanı</h2><span aria-hidden="true">✦</span></div>
+            @if (Model.WeekConflicts.Count == 0) { <p class="small" style="margin-top:12px">Bu hafta etkinlikleriniz arasında çakışma yok.</p> }
+            @foreach (var (a, b, alt) in Model.WeekConflicts)
+            {
+                var d = DateOnly.FromDateTime(Model.UC.ToLocal(b.StartUtc));
+                <p class="small" style="margin-top:12px">@d.Day @d.ToString("MMMM", Fmt.Tr) @Fmt.Day(d) günü @Fmt.Time(Model.UC.ToLocal(b.StartUtc))’teki <b>@b.Title</b>, <b>@a.Title</b> ile çakışıyor.</p>
+                @if (alt is { } s) { <p style="margin:6px 0"><b style="font-size:1.4rem">@Fmt.Time(s.Start)</b> <span class="muted small">Önerilen saat</span></p>
+                    <a class="btn sm" href="/Calendar?edit=@b.Id">Alternatif saati incele</a> }
+            }
+            <form method="post" asp-page-handler="Command" style="margin-top:14px">
+                <label for="cmd">Komutla ekle</label>
+                <input id="cmd" type="text" name="Command" placeholder="Cuma 15.00’te prova" value="@Model.Command" />
+                <button class="btn sm primary" style="margin-top:8px" type="submit">Taslak oluştur</button>
+                @if (Model.CommandProblem is not null) { <p class="small" style="color:var(--danger)" role="alert">@Model.CommandProblem</p> }
+            </form>
+        </div>
+        <div class="card"><h3>Etkinlikler</h3><p class="muted small">@Model.AllWeek.Count planlı · @Model.Events.Count gösteriliyor</p></div>
+        <div class="card">
+            <h3>Harici takvim</h3><p class="muted small">.ics dosyasından eşitleyin. Aynı etkinlik kimliği güncellenir, kopyalanmaz.</p>
+            <form method="post" asp-page-handler="Ics" enctype="multipart/form-data"><input type="file" name="file" accept=".ics" required aria-label="ICS dosyası" /><button class="btn sm" style="margin-top:8px" type="submit">Eşitle</button></form>
+        </div>
+    </div>
+</div>
+
+@if (Model.Opened is { } o)
+{
+    var ls = Model.UC.ToLocal(o.StartUtc); var le = Model.UC.ToLocal(o.EndUtc);
+    <div class="card" style="margin-top:18px" id="detail">
+        <div class="row between wrap-row"><div><span class="eyebrow">@o.Category</span><h2>@o.Title</h2></div><a class="btn sm" href="/Calendar?start=@ws.ToString("yyyy-MM-dd")">Kapat</a></div>
+        <p>@Fmt.Date(DateOnly.FromDateTime(ls)) @Fmt.Day(DateOnly.FromDateTime(ls)) · @Fmt.Time(ls)–@Fmt.Time(le)@(string.IsNullOrEmpty(o.Place) ? "" : " · " + o.Place)</p>
+        @if (!string.IsNullOrEmpty(o.Notes)) { <p>@o.Notes</p> }
+        @if (o.ReminderMinutesBefore is { } rm) { <p class="muted small">Hatırlatma: @rm dakika önce</p> }
+        @if (Model.ArchivedItem is { } ai) { <p><a class="btn sm mint" href="/Knowledge?item=@ai.Id">Arşivdeki kaydı aç</a></p> }
+        <div class="row wrap-row">
+            <a class="btn sm" href="/Calendar?edit=@o.Id">Düzenle</a>
+            <form method="post" asp-page-handler="Delete" class="inline-form" onsubmit="return confirm('Etkinlik silinsin mi?')"><input type="hidden" name="id" value="@o.Id" /><button class="btn sm danger" type="submit">Sil</button></form>
+        </div>
+        <form method="post" asp-page-handler="Archive" style="margin-top:14px">
+            <input type="hidden" name="id" value="@o.Id" />
+            <label for="note">Arşive not ekle (tamamlanan etkinlik)</label><textarea id="note" name="note" style="min-height:60px"></textarea>
+            <button class="btn sm primary" style="margin-top:8px" type="submit">Kişisel Bilgi Merkezi’ne kaydet</button>
+        </form>
+    </div>
+}
+<p class="footnote">Saatler @Model.UC.TimeZone.Id saat diliminde gösterilir.</p>

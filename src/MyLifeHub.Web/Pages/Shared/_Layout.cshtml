@@ -1,0 +1,78 @@
+﻿@inject AppDb Db
+@inject ReminderService Reminders
+@inject UserContext UC
+@{
+    var nav = ViewData["Nav"] as string ?? "";
+    var user = await Db.Users.Where(u => u.Id == Db.CurrentUserId).Select(u => u.DisplayName).FirstOrDefaultAsync();
+    var due = (await Reminders.Due()).Where(r => !r.Read).Take(8).ToList();
+    (string Key, string Text, string Url, string Icon)[] tabs =
+    {
+        ("bugun", "Bugün", "/", "⌂"), ("site", "Web Sitem", "/Site", "▭"), ("finans", "Finans ve Üyelikler", "/Finance", "▥"),
+        ("sosyal", "Aile ve Sosyal Yaşam", "/Social", "☺"), ("takvim", "Takvim ve Aktiviteler", "/Calendar", "▦"), ("bilgi", "Kişisel Bilgi Merkezi", "/Knowledge", "▤"),
+    };
+}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@(ViewData["Title"] ?? "Kişisel Asistan") · MyLife HUB</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+<header class="topbar">
+    <div class="topbar-in">
+        <div class="topbar-row">
+            <a class="brand" href="/"><span class="brand-mark">✦</span> Kişisel Asistan</a>
+            <div class="top-actions">
+                <button type="button" class="bell" id="bellBtn" aria-label="Bildirimler">🔔@if (due.Count > 0){<span class="dot">@due.Count</span>}</button>
+                <button type="button" class="btn-dark" id="askBtn">Asistana sor</button>
+                <span class="user"><span class="avatar lg">@AppPage.Initials(user ?? "?")</span> @user</span>
+                <form method="post" asp-page="/Account/Logout" class="inline-form"><button class="logout" type="submit">Çıkış</button></form>
+            </div>
+        </div>
+        <nav class="nav" aria-label="Ana gezinme">
+            @foreach (var t in tabs)
+            {
+                <a href="@t.Url" class="@(nav == t.Key ? "active" : "")" @(nav == t.Key ? "aria-current=page" : "")><span aria-hidden="true">@t.Icon</span> @t.Text</a>
+            }
+        </nav>
+    </div>
+</header>
+
+<div class="card notif" id="notif" role="region" aria-label="Bildirimler">
+    <h3>Bildirimler</h3>
+    @if (due.Count == 0) { <p class="muted small">Yeni bildirim yok.</p> }
+    @foreach (var r in due)
+    {
+        <a class="item" href="@(string.IsNullOrEmpty(r.LinkUrl) ? "#" : r.LinkUrl)" data-read="@r.Id" style="margin-top:8px">
+            <span class="ico peach">🔔</span><span class="grow"><b>@r.Message</b><small>@Fmt.Date(DateOnly.FromDateTime(UC.ToLocal(r.FireAtUtc))) @Fmt.Time(UC.ToLocal(r.FireAtUtc))</small></span>
+        </a>
+    }
+</div>
+
+<main class="wrap">
+    @if (TempData["flash"] is string flash)
+    {
+        <div class="alert @(TempData["flashKind"] as string ?? "ok")" role="status">@flash</div>
+    }
+    @RenderBody()
+</main>
+
+<dialog id="askDlg" aria-labelledby="askTitle">
+    <div class="dlg-in">
+        <h2 id="askTitle">Asistana sor</h2>
+        <p class="muted small">Takvim komutu yazın (“Cuma 14.00’te toplantı”) ya da arşivinize/hesabınıza soru sorun.</p>
+        <form id="askForm" method="post" class="ask-box">
+            @Html.AntiForgeryToken()
+            <input type="text" id="askInput" name="q" maxlength="500" placeholder="Bir şey sorun veya komut verin…" autocomplete="off" aria-label="Soru veya komut" />
+            <button class="btn primary" type="submit">Gönder</button>
+        </form>
+        <div id="askOut" aria-live="polite"></div>
+        <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn sm" type="button" id="askClose">Kapat</button></div>
+    </div>
+</dialog>
+<script src="~/js/site.js" asp-append-version="true"></script>
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

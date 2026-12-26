@@ -1,0 +1,55 @@
+@page
+@model MyLifeHub.Web.Pages.IndexModel
+@{ ViewData["Title"] = "Bugün"; ViewData["Nav"] = "bugun"; }
+<section class="hero">
+    <div class="date">@Model.Today.ToString("d MMMM yyyy", Fmt.Tr).ToUpper(Fmt.Tr) · @Fmt.Day(Model.Today).ToUpper(Fmt.Tr)</div>
+    <h1>Merhaba, @Model.FirstName.</h1>
+    <p>Günün planını, önemli tarihleri ve bekleyen işleri tek yerden yönetin.</p>
+    <a class="btn mint" href="/Calendar">Haftamı planla</a>
+</section>
+<div class="sp"></div>
+<div class="grid g3">
+    <a class="stat" href="/Calendar"><span class="ico">▦</span><span><b>@Model.WeekEventCount etkinlik</b><span>Bu haftanın takvimi</span></span></a>
+    <a class="stat mintc" href="/Finance#yenilemeler"><span class="ico">▥</span><span><b>@Model.RenewalsThisMonth yenileme bu ay</b><span>Üyelikleri inceleyin</span></span></a>
+    <a class="stat peachc" href="/Knowledge"><span class="ico">▤</span><span><b>Kişisel arşiv</b><span>Geçmişteki bir kaydı bulun</span></span></a>
+</div>
+<div class="sp"></div>
+<div class="grid g2" style="grid-template-columns:1.6fr 1fr">
+    <div class="card">
+        <div class="row between"><h2 style="margin:0">Bu haftanın ajandası</h2><span class="muted small">@Model.WeekStart.Day–@Model.WeekStart.AddDays(6).Day @Model.WeekStart.AddDays(6).ToString("MMMM", Fmt.Tr)</span></div>
+        <div class="week" style="margin-top:14px">
+            @for (var i = 0; i < 7; i++)
+            {
+                var d = Model.WeekStart.AddDays(i);
+                <a href="/?day=@d.ToString("yyyy-MM-dd")" class="@(d == Model.Selected ? "on" : "")" @(d == Model.Selected ? "aria-current=date" : "")>@d.ToString("ddd", Fmt.Tr)<b>@d.Day</b></a>
+            }
+        </div>
+        @foreach (var e in Model.DayEvents)
+        {
+            var ls = Model.UC.ToLocal(e.StartUtc);
+            <a class="item" href="/Calendar?open=@e.Id"><span class="ico">▦</span><span class="grow"><b>@e.Title</b><small>@Fmt.Time(ls) · @e.Category</small></span></a>
+        }
+        @if (Model.DayEvents.Count == 0) { <p class="muted">Bu gün için etkinlik yok.</p> }
+    </div>
+    <div class="card">
+        <h2>İlgilenilecekler</h2>
+        @foreach (var s in Model.Suggestions)
+        {
+            <a class="item" href="/Site#oneri"><span class="ico">▭</span><span class="grow"><b>@s.Title</b><small>Profesyonel profil · Yayın taslağı</small></span></a>
+        }
+        @foreach (var r in Model.Renewals)
+        {
+            <a class="item" href="/Finance?sub=@r.Id#uyelikler"><span class="ico peach">◷</span><span class="grow"><b>@r.Name</b><small>@r.RenewalDate!.Value.Day @r.RenewalDate.Value.ToString("MMMM", Fmt.Tr) · @Fmt.MoneyShort(r.Amount, r.Currency)</small></span></a>
+        }
+        @foreach (var u in Model.NearDates)
+        {
+            <a class="item" href="/Social"><span class="ico mint">☺</span><span class="grow"><b>@u.Source.Title</b><small>@u.Date.Day @u.Date.ToString("MMMM", Fmt.Tr) · @Fmt.Day(u.Date)</small></span></a>
+        }
+        @foreach (var s in Model.SubSuggestions)
+        {
+            <a class="item" href="/Finance#tekrar"><span class="ico">↻</span><span class="grow"><b>Olası üyelik: @s.Name</b><small>Onayınızı bekliyor</small></span></a>
+        }
+        @if (!Model.Suggestions.Any() && !Model.Renewals.Any() && !Model.NearDates.Any() && !Model.SubSuggestions.Any()) { <p class="muted">Bekleyen iş yok.</p> }
+    </div>
+</div>
+@if (!Model.Ai.IsConfigured) { <p class="footnote">Yapay zekâ sağlayıcısı yapılandırılmamış: komutlar, arama ve formlar çalışır; serbest sohbet yanıtları için CLAUDE_API_KEY ortam değişkenini tanımlayın.</p> }

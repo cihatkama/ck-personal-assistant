@@ -1,0 +1,26 @@
+@page
+@model MyLifeHub.Web.Pages.Knowledge.PreviewModel
+@{ ViewData["Title"] = "Kaynak önizleme"; ViewData["Nav"] = "bilgi"; var s = Model.Source; }
+<div class="page-head"><div><h1 class="page-title" style="font-size:2.2rem">Kaynak önizleme</h1></div><a class="btn" href="@(Model.Record is null ? "/Knowledge" : $"/Knowledge?item={Model.Record.Id}")">← Kayda dön</a></div>
+@if (Model.Unavailable)
+{
+    <div class="card" role="alert"><h2>Kaynağa erişilemiyor</h2><p class="muted">Bu kaynak silinmiş ya da erişim yetkiniz yok; önizleme gösterilemiyor.</p></div>
+}
+else
+{
+    <div class="grid g2e" style="grid-template-columns:1fr 2fr">
+        <div class="card"><div class="eyebrow">Kaynak</div><h2>@Model.Record!.Title</h2>
+            <p><b>Belge türü:</b> @(s is null ? "Kayıt (belge eklenmemiş)" : (s.FromOcr ? "Taranmış belge (OCR)" : System.IO.Path.GetExtension(s.FileName).ToUpperInvariant().TrimStart('.') + " belgesi"))</p>
+            <p><b>Kaynak:</b> @(s?.FileName ?? "Kayıt alanları")</p>
+            @if (s is not null) { <p><b>Sayfa:</b> @Model.PageNo / @Model.PageCount</p> <div class="row">@if (Model.PageNo > 1) { <a class="btn sm" href="?item=@Model.Item&file=@Model.FileId&page=@(Model.PageNo - 1)">Önceki</a> } @if (Model.PageNo < Model.PageCount) { <a class="btn sm" href="?item=@Model.Item&file=@Model.FileId&page=@(Model.PageNo + 1)">Sonraki</a> }</div> }
+            <p><b>Tarih:</b> @Fmt.Range(Model.Record.StartDate, Model.Record.EndDate)</p><p><b>Yer:</b> @Model.Record.Place</p>
+            @if (s is not null) { <a class="btn sm" href="/files/knowledge/@s.Id" target="_blank" rel="noopener">Dosyayı aç</a> }</div>
+        <div class="card"><h2>İçerik</h2>
+            @if (s is null) { <p>@Model.Record.Summary</p><p style="white-space:pre-line">@Model.Record.Body</p> }
+            else if (s.ContentType == "application/pdf") { <object data="/files/knowledge/@s.Id#page=@Model.PageNo" type="application/pdf" width="100%" height="460" aria-label="PDF önizleme"><pre style="white-space:pre-wrap">@Model.PageText</pre></object> }
+            else if (s.ContentType.StartsWith("image/")) { <img src="/files/knowledge/@s.Id" alt="@s.FileName" style="max-width:100%" /> <pre style="white-space:pre-wrap">@Model.PageText</pre> }
+            else { <pre style="white-space:pre-wrap">@Model.PageText</pre> }
+            @if (s is not null && s.PagesText != "") { <h3 style="margin-top:14px">Sayfa @Model.PageNo metni</h3><pre style="white-space:pre-wrap;background:#f6f8fa;padding:12px;border-radius:10px">@Model.PageText</pre> }
+        </div>
+    </div>
+}

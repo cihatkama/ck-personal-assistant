@@ -1,0 +1,137 @@
+@page
+@model MyLifeHub.Web.Pages.KnowledgeModel
+@{
+    ViewData["Title"] = "Kişisel Bilgi Merkezi"; ViewData["Nav"] = "bilgi";
+    var ans = Model.Answer; var sel = Model.Selected;
+    string Icon(KnowledgeKind k) => k switch { KnowledgeKind.Activity => "⌖", KnowledgeKind.Document => "▤", KnowledgeKind.Note => "✎", _ => "↗" };
+    string KindName(KnowledgeKind k) => k switch { KnowledgeKind.Activity => "Aktivite", KnowledgeKind.Document => "Belge", KnowledgeKind.Note => "Not", _ => "Bağlantı" };
+}
+<div class="page-head"><div><h1 class="page-title">Kişisel Bilgi Merkezi</h1><p>Gezilerinizi, belgelerinizi ve geçmiş aktivitelerinizi yeniden bulun.</p></div>
+    <a class="btn primary" href="/Knowledge?new=true#form">＋ Kayıt ekle</a></div>
+
+<div class="card dark">
+    <h2 style="color:#fff">Kişisel arşivinize sorun</h2>
+    <form method="get" class="ask-box"><input type="search" name="q" value="@Model.Q" placeholder="Geçen yaz gittiğim otelin adı neydi?" aria-label="Arşivde ara" /><button class="btn mint" type="submit">Arşivde ara</button></form>
+    <div class="chips" style="margin-top:10px">
+        @foreach (var s in new[] { "Geçen yaz gittiğim otelin adı neydi?", "Deniz’in okul gösterisi ne zamandı?", "2025’teki kamu verisi sunumum nerede?" })
+        { <a class="chip" href="/Knowledge?q=@Uri.EscapeDataString(s)">@s</a> }
+    </div>
+</div>
+<div class="sp"></div>
+
+<div class="grid g2" style="grid-template-columns:1.6fr 1fr">
+    <div class="stack">
+    @if (ans is not null)
+    {
+        @if (ans.Status == AskStatus.Exact)
+        {
+            <div class="card mint answer" role="region" aria-label="Arşivden yanıt">
+                <div class="txt"><div class="eyebrow">Arşivden yanıt</div><h2>@ans.Answer</h2>
+                    <div class="muted small">@(ans.Item!.Place) @(ans.Item.StartDate is null ? "" : "· " + Fmt.Range(ans.Item.StartDate, ans.Item.EndDate))</div>
+                    @if (ans.Source is { } src)
+                    {
+                        <p class="small" style="margin:10px 0 0"><b>Dayanak:</b> @src.ItemTitle · @src.DocType@(src.FileName is null ? "" : " · " + src.FileName)@(src.Page is { } pg ? $" · sayfa {pg}" : "")</p>
+                        <p class="small muted" style="margin:4px 0 12px">“@src.Excerpt”</p>
+                        <a class="btn" href="/Knowledge/Preview?item=@src.ItemId@(src.FileId is { } fid ? $"&file={fid}&page={src.Page}" : "")">Kaynağı gör</a>
+                    }
+                </div><div class="img"></div>
+            </div>
+        }
+        else if (ans.Status == AskStatus.Multiple)
+        {
+            <div class="card" role="region" aria-label="Birden fazla olası kayıt">
+                <div class="eyebrow">Birden fazla eşleşme</div><h2>Hangisini kastettiniz?</h2><p class="muted">@ans.Message</p>
+                @foreach (var o in ans.Options)
+                {
+                    <a class="item" href="/Knowledge?q=@Uri.EscapeDataString(Model.Q ?? "")&pick=@o.Id"><span class="ico">@Icon(o.Kind)</span><span class="grow"><b>@o.Title</b><small>@Fmt.Range(o.StartDate, o.EndDate) · @o.Place</small></span></a>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="card" role="status"><div class="eyebrow">Sonuç yok</div><h2>Kayıt bulunamadı</h2><p class="muted">@ans.Message Yeni bir kayıt ekleyebilir veya soruyu farklı sözcüklerle deneyebilirsiniz.</p></div>
+        }
+    }
+    @if (Model.Form is { } f)
+    {
+        <div class="card" id="form"><h2>@(f.Id == 0 ? "Yeni kayıt" : "Kaydı düzenle")</h2>
+            <form method="post" asp-page-handler="Save" enctype="multipart/form-data">
+                <input type="hidden" name="id" value="@(f.Id == 0 ? "" : f.Id.ToString())" />
+                <div class="field-row"><div><label for="kt">Başlık</label><input id="kt" type="text" name="title" value="@f.Title" required maxlength="140" /></div>
+                    <div><label for="kk">Tür</label><select id="kk" name="kind">@foreach (var k in Enum.GetValues<KnowledgeKind>()) { <option value="@k" selected="@(k == f.Kind)">@KindName(k)</option> }</select></div></div>
+                <div class="field-row"><div><label for="ks">Başlangıç tarihi</label><input id="ks" type="date" name="start" value="@f.StartDate?.ToString("yyyy-MM-dd")" /></div>
+                    <div><label for="ke">Bitiş tarihi</label><input id="ke" type="date" name="end" value="@f.EndDate?.ToString("yyyy-MM-dd")" /></div></div>
+                <div class="field-row"><div><label for="kp">Yer</label><input id="kp" type="text" name="place" value="@f.Place" /></div>
+                    <div><label for="kc">Koleksiyon</label><input id="kc" type="text" name="collection" value="@f.Collection" list="cols" /><datalist id="cols">@foreach (var c in Model.Collections) { <option value="@c.Name"></option> }</datalist></div></div>
+                <label for="ksum">Özet</label><input id="ksum" type="text" name="summary" value="@f.Summary" />
+                <label for="kb">Not / ayrıntı</label><textarea id="kb" name="body">@f.Body</textarea>
+                <label for="ku">Bağlantı (URL)</label><input id="ku" type="url" name="url" value="@f.Url" />
+                <div class="field-row">
+                    <div><label for="kev">Takvim kaydı</label><select id="kev" name="eventId"><option value="">—</option>@foreach (var e in Model.RecentEvents) { <option value="@e.Id" selected="@(f.EventId == e.Id)">@e.Title (@Fmt.DateShort(DateOnly.FromDateTime(Model.UC.ToLocal(e.StartUtc))))</option> }</select></div>
+                    <div><label for="kper">Kişi</label><select id="kper" name="personId"><option value="">—</option>@foreach (var p in Model.People) { <option value="@p.Id" selected="@(f.PersonId == p.Id)">@p.Name</option> }</select></div></div>
+                <label for="kpar">Bağlı aktivite (belge/not için)</label><select id="kpar" name="parentId"><option value="">—</option>@foreach (var a in Model.Activities.Where(a => a.Id != f.Id)) { <option value="@a.Id" selected="@(f.ParentItemId == a.Id)">@a.Title</option> }</select>
+                <label for="kf">Belge ekle (PDF, DOCX, TXT, PNG, JPG · en çok 20 MB)</label><input id="kf" type="file" name="file" accept=".pdf,.docx,.txt,.png,.jpg,.jpeg" />
+                <label class="check"><input type="checkbox" name="ocr" value="true" /> Taranmış belge/fotoğraf ise OCR için görseli yapay zekâ sağlayıcısına göndermeyi onaylıyorum</label>
+                <label class="check"><input type="checkbox" name="shareable" value="true" checked="@f.Shareable" /> Web sitemde paylaşılabilir (site güncelleme taslağı üretilir)</label>
+                <div class="row" style="margin-top:14px"><button class="btn primary" type="submit">Kaydet</button><a class="btn" href="/Knowledge">Vazgeç</a></div>
+            </form></div>
+    }
+    @if (sel is not null && Model.Form is null)
+    {
+        <div class="card" id="detay">
+            <div class="row between wrap-row"><div><span class="eyebrow">@KindName(sel.Kind) @(sel.Collection != "" ? "· " + sel.Collection : "")</span><h2>@sel.Title</h2></div>
+                <div class="row"><a class="btn sm" href="/Knowledge?edit=@sel.Id#form">Düzenle</a>
+                    <form method="post" asp-page-handler="Delete" class="inline-form" onsubmit="return confirm('Kayıt silinsin mi?')"><input type="hidden" name="id" value="@sel.Id" /><button class="btn sm danger" type="submit">Sil</button></form></div></div>
+            <p>@Fmt.Range(sel.StartDate, sel.EndDate) @(string.IsNullOrEmpty(sel.Place) ? "" : "· " + sel.Place)</p>
+            @if (sel.Summary != "") { <p>@sel.Summary</p> }
+            @if (sel.Body != "") { <p style="white-space:pre-line">@sel.Body</p> }
+            @if (sel.Url != "") { <p><a href="@sel.Url" rel="noopener noreferrer" target="_blank">@sel.Url</a></p> }
+            <div class="row wrap-row">
+                @foreach (var fl in Model.SelectedFiles) { <a class="btn sm mint" href="/Knowledge/Preview?item=@sel.Id&file=@fl.Id&page=1">▤ @fl.FileName</a> }
+                @if (Model.LinkedEvent is { } le) { <a class="btn sm" href="/Calendar?open=@le.Id">▦ Bağlı etkinlik: @le.Title</a> }
+                @if (Model.LinkedPerson is { } lp) { <a class="btn sm" href="/Social?personId=@lp.Id">☺ @lp.Name</a> }
+                @if (Model.Parent is { } pr) { <a class="btn sm" href="/Knowledge?item=@pr.Id">⌖ Aktivite: @pr.Title</a> }
+                @foreach (var ch in Model.Children) { <a class="btn sm" href="/Knowledge?item=@ch.Id">@Icon(ch.Kind) @ch.Title</a> }
+            </div>
+            @if (sel.Shareable) { <p class="small muted" style="margin-top:10px"><span class="tag mint">Paylaşılabilir</span> Site Stüdyosu’nda yayın önerisi olarak görünür.</p> }
+        </div>
+    }
+    </div>
+
+    <div class="stack">
+        <div class="card" aria-label="Kayıt önizlemesi">
+            <div class="eyebrow">Kayıt önizlemesi</div>
+            @if (sel is not null)
+            {
+                <h2>@sel.Title</h2>
+                <div class="item" style="margin-top:10px"><span class="ico">▦</span><span class="grow"><b>@Fmt.Range(sel.StartDate, sel.EndDate)</b><small>Tarih</small></span></div>
+                <div class="item"><span class="ico mint">⌖</span><span class="grow"><b>@(sel.Place == "" ? "—" : sel.Place)</b><small>Yer</small></span></div>
+                @foreach (var fl in Model.SelectedFiles.Take(1)) { <div class="card" style="background:#f3f7f6;margin-top:10px;padding:14px"><b class="small">@fl.FileName</b><div class="muted small">Kayıt kaynağı</div><a class="btn sm" style="margin-top:8px" href="/Knowledge/Preview?item=@sel.Id&file=@fl.Id&page=1">Kaynağı önizle</a></div> }
+            }
+            else { <p class="muted">Önizlemek için bir kayıt seçin ya da arşive soru sorun.</p> }
+        </div>
+        <div class="card"><h2>Koleksiyonlar</h2>
+            <div class="grid g2e">@{ var ci = 0; } @foreach (var c in Model.Collections) { <a class="coll c@(ci++ % 4)" href="@Model.FilterUrl(collection: c.Name)" style="text-decoration:none">@c.Name<small>@c.Count kayıt</small></a> }</div></div>
+    </div>
+</div>
+
+<div class="card" id="kayitlar" style="margin-top:18px">
+    <div class="row between wrap-row"><h2 style="margin:0">Arşiv kayıtları</h2>
+        <div class="chips" role="group" aria-label="Tür süzgeci">
+            <a class="chip @(Model.Kind == "" ? "on" : "")" href="@Model.FilterUrl("")">Tümü</a><a class="chip @(Model.Kind == "activity" ? "on" : "")" href="@Model.FilterUrl("activity")">Aktivite</a>
+            <a class="chip @(Model.Kind == "document" ? "on" : "")" href="@Model.FilterUrl("document")">Belge</a><a class="chip @(Model.Kind == "note" ? "on" : "")" href="@Model.FilterUrl("note")">Not</a>
+            <a class="chip @(Model.Kind == "fav" ? "on" : "")" href="@Model.FilterUrl("fav")">Favoriler</a></div></div>
+    <form method="get" class="row wrap-row" style="margin:12px 0">
+        <input type="hidden" name="kind" value="@Model.Kind" />
+        <select name="collection" aria-label="Etkinlik türü / koleksiyon" style="width:auto"><option value="">Tüm koleksiyonlar</option>@foreach (var c in Model.Collections) { <option selected="@(c.Name == Model.Collection)">@c.Name</option> }</select>
+        <label style="margin:0">Başlangıç</label><input type="date" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" style="width:auto" />
+        <label style="margin:0">Bitiş</label><input type="date" name="to" value="@Model.To?.ToString("yyyy-MM-dd")" style="width:auto" />
+        <button class="btn sm" type="submit">Süz</button></form>
+    @foreach (var k in Model.Items)
+    {
+        <div class="item"><a class="row grow" style="text-decoration:none;color:inherit;flex:1" href="/Knowledge?item=@k.Id#detay"><span class="ico">@Icon(k.Kind)</span><span class="grow"><b>@k.Title</b><small>@Fmt.Range(k.StartDate, k.EndDate) @(k.Collection == "" ? "" : "· " + k.Collection)</small></span></a>
+            <form method="post" asp-page-handler="Fav" class="inline-form"><input type="hidden" name="id" value="@k.Id" /><input type="hidden" name="returnUrl" value="@(Model.HttpContext.Request.Path + Model.HttpContext.Request.QueryString)" />
+                <button class="star @(k.Favorite ? "on" : "")" type="submit" aria-pressed="@k.Favorite.ToString().ToLower()" aria-label="@(k.Favorite ? "Favoriden çıkar" : "Favorilere ekle")">@(k.Favorite ? "★" : "☆")</button></form></div>
+    }
+    @if (!Model.Items.Any()) { <p class="muted">Bu süzgece uyan kayıt yok.</p> }
+</div>

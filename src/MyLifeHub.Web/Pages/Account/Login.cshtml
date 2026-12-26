@@ -1,0 +1,16 @@
+@page
+@model MyLifeHub.Web.Pages.Account.LoginModel
+@{ Layout = "_Bare"; ViewData["Title"] = "Giriş"; }
+<div class="login-box card">
+    <div class="brand" style="color:var(--ink)"><span class="brand-mark">✦</span> Kişisel Asistan</div>
+    <h2 style="margin-top:18px">Giriş yap</h2>
+    @if (Model.Error is not null) { <div class="alert err" role="alert" style="margin-top:12px">@Model.Error</div> }
+    <form method="post">
+        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+        <label for="email">E-posta</label>
+        <input id="email" type="email" name="Email" value="@Model.Email" required autocomplete="username" />
+        <label for="pw">Parola</label>
+        <input id="pw" type="password" name="Password" required autocomplete="current-password" />
+        <div class="row" style="margin-top:18px"><button class="btn primary" type="submit">Giriş yap</button><a class="btn" href="/Account/Register">Hesap oluştur</a></div>
+    </form>
+</div>
