@@ -34,6 +34,22 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         o.Cookie.SameSite = SameSiteMode.Lax;
         o.ExpireTimeSpan = TimeSpan.FromHours(12);
         o.SlidingExpiration = true;
+        // Çerezdeki kullanıcı bu veritabanında yoksa (DB sıfırlandı, başka bir çalıştırmadan kalan çerez vb.)
+        // oturum geçersiz sayılır; sayfalar 500 vermek yerine giriş sayfasına yönlenir.
+        o.Events.OnValidatePrincipal = async ctx =>
+        {
+            var idText = ctx.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+            var email = ctx.Principal?.FindFirstValue(ClaimTypes.Email);
+            var db = ctx.HttpContext.RequestServices.GetRequiredService<AppDb>();
+            var ok = int.TryParse(idText, out var uid) &&
+                     await db.Users.AsNoTracking().AnyAsync(u => u.Id == uid && u.Email == email);
+            if (!ok)
+            {
+                ctx.RejectPrincipal();
+                await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions
+                    .SignOutAsync(ctx.HttpContext, CookieAuthenticationDefaults.AuthenticationScheme);
+            }
+        };
         // API istekleri yönlendirme yerine 401 almalı
         o.Events.OnRedirectToLogin = ctx =>
         {
