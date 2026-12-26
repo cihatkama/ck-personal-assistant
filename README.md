@@ -9,9 +9,15 @@
 dotnet run --project src/MyLifeHub.Web --environment Development --urls http://localhost:5080
 ```
 
-Development ortamında demo veri (ekran görüntülerindeki Ahmet Özdemir) otomatik tohumlanır ve saat **23 Kasım 2026 09:00**'a sabitlenir
-(SRS örnekleri bu tarihe göre yazılmış). Giriş bilgileri `src/MyLifeHub.Web/appsettings.Development.json` içindeki `Demo` bölümündedir
-(e-posta: `ahmet@example.com`). Gerçek saat için `Clock:FixedLocalNow` ayarını kaldırın, tohum veri için `Demo:Seed` ayarını kapatın.
+Development ortamında demo veri (ekran görüntülerindeki Ahmet Özdemir) otomatik tohumlanır. Uygulama **gerçek tarih ve saatle** açılır;
+demo kayıtları Kasım 2026'dadır, Takvim'deki ay/yıl seçiciyle o aya gidebilirsiniz. Giriş bilgileri
+`src/MyLifeHub.Web/appsettings.Development.json` içindeki `Demo` bölümündedir (e-posta: `ahmet@example.com`). Tohum veri için `Demo:Seed` ayarını kapatın.
+
+SRS örnekleri (ör. "Cuma 14.00'te toplantı" → 27 Kasım) ve kabul betiği saatin **23 Kasım 2026 09:00** olmasını bekler. Bunun için saati sabitleyin:
+
+```powershell
+$env:Clock__FixedLocalNow = "2026-11-23T09:00:00"
+```
 
 | Ayar | Açıklama |
 |---|---|

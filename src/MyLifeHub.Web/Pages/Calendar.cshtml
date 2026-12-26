@@ -62,7 +62,19 @@
     <div class="card">
         <div class="row between wrap-row">
             <h2 style="margin:0">@weekLabel</h2>
-            <div class="row"><a class="btn sm" href="@Q(ws.AddDays(-7))">Önceki</a><a class="btn sm" href="@Q(Model.UC.Today)">Bu hafta</a><a class="btn sm" href="@Q(ws.AddDays(7))">Sonraki</a></div>
+            <div class="row wrap-row">
+                <form method="get" action="/Calendar" class="row" aria-label="Ay ve yıl seç">
+                    <input type="hidden" name="cat" value="@Model.Cat" /><input type="hidden" name="view" value="@Model.View" />
+                    <select name="month" aria-label="Ay" onchange="this.form.submit()" style="width:auto">
+                        @for (var m = 1; m <= 12; m++) { <option value="@m" selected="@(m == Model.SelMonth)">@(char.ToUpper(Fmt.Tr.DateTimeFormat.GetMonthName(m)[0], Fmt.Tr) + Fmt.Tr.DateTimeFormat.GetMonthName(m)[1..])</option> }
+                    </select>
+                    <select name="year" aria-label="Yıl" onchange="this.form.submit()" style="width:auto">
+                        @foreach (var y in Model.YearOptions()) { <option value="@y" selected="@(y == Model.SelYear)">@y</option> }
+                    </select>
+                    <noscript><button class="btn sm" type="submit">Git</button></noscript>
+                </form>
+                <a class="btn sm" href="@Q(ws.AddDays(-7))">Önceki</a><a class="btn sm" href="@Q(Model.UC.Today)">Bu hafta</a><a class="btn sm" href="@Q(ws.AddDays(7))">Sonraki</a>
+            </div>
         </div>
         <div class="row between wrap-row" style="margin:12px 0">
             <div class="chips" role="group" aria-label="Kategori filtresi">

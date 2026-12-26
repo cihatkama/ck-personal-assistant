@@ -23,10 +23,24 @@ public class EventForm
 public class CalendarModel : AppPage
 {
     [BindProperty(SupportsGet = true)] public string? Start { get; set; }
-    [BindProperty(SupportsGet = true)] public string Cat { get; set; } = "";
-    [BindProperty(SupportsGet = true)] public string View { get; set; } = "week";
+    // Boş form alanı (ör. cat=) model bağlamada null gelir; null'a karşı güvenli tutulur.
+    private string _cat = "", _view = "week";
+    [BindProperty(SupportsGet = true)] public string Cat { get => _cat; set => _cat = value ?? ""; }
+    [BindProperty(SupportsGet = true)] public string View { get => _view; set => _view = string.IsNullOrEmpty(value) ? "week" : value; }
     [BindProperty(SupportsGet = true)] public int? Open { get; set; }
     [BindProperty(SupportsGet = true)] public int? Edit { get; set; }
+    // Ay/yıl seçici: seçilen ayın ilk perşembesini içeren hafta gösterilir (ISO hafta kuralı).
+    [BindProperty(SupportsGet = true)] public int? Month { get; set; }
+    [BindProperty(SupportsGet = true)] public int? Year { get; set; }
+
+    /// <summary>Gösterilen haftanın ait olduğu ay/yıl (haftanın perşembesine göre).</summary>
+    public int SelMonth => WeekStart.AddDays(3).Month;
+    public int SelYear => WeekStart.AddDays(3).Year;
+    public IEnumerable<int> YearOptions()
+    {
+        var y = UC.Today.Year;
+        return Enumerable.Range(Math.Min(y - 5, SelYear), Math.Max(y + 5, SelYear) - Math.Min(y - 5, SelYear) + 1);
+    }
 
     [BindProperty] public EventForm Form { get; set; } = new();
     [BindProperty] public string? Command { get; set; }
@@ -73,6 +87,11 @@ public class CalendarModel : AppPage
     {
         var today = UC.Today;
         WeekStart = DateOnly.TryParse(Start, out var s) ? s : today;
+        if (Month is >= 1 and <= 12 && Year is >= 2000 and <= 2100)
+        {
+            var first = new DateOnly(Year.Value, Month.Value, 1);
+            WeekStart = first.AddDays(((int)DayOfWeek.Thursday - (int)first.DayOfWeek + 7) % 7);
+        }
         WeekStart = WeekStart.AddDays(-(((int)WeekStart.DayOfWeek + 6) % 7));
         var from = WeekStart.ToDateTime(TimeOnly.MinValue);
         AllWeek = await Calendar.Between(from, from.AddDays(7));
